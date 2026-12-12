@@ -1,0 +1,72 @@
+# Federal bids and hiring data: a free MCP server
+
+A free, read-only [MCP](https://modelcontextprotocol.io) server that lets Claude, Cursor or any MCP client answer questions about:
+
+- **Open U.S. federal contract opportunities** from SAM.gov: solicitations, RFQs, sources sought and presolicitations still accepting responses, refreshed daily.
+- **Who is hiring**, counted weekly from about 1.6 million jobs on employers' own career sites (Workday, Greenhouse, Lever, Ashby and 9 more hiring systems).
+
+No sign-in and no API key. Endpoint (Streamable HTTP):
+
+```
+https://jewellmine.com/mcp
+```
+
+## Connect
+
+- **Claude:** open Customize > Connectors > Add custom connector, and paste `https://jewellmine.com/mcp`.
+- **Claude Code:** `claude mcp add --transport http public-data https://jewellmine.com/mcp`
+- **Cursor, VS Code and other clients:** add to your MCP settings:
+
+```json
+{"mcpServers": {"public-data": {"url": "https://jewellmine.com/mcp"}}}
+```
+
+Then ask in plain words:
+
+- "Find open federal janitorial bids (NAICS 561720) in Virginia, Maryland and DC."
+- "How many open federal construction opportunities are set aside for service-disabled veteran-owned businesses, by state?"
+- "Which employers are hiring the most nurses right now, and in which states?"
+- "Give me this week's job market overview."
+
+## Tools
+
+| Tool | What it returns |
+|---|---|
+| `search_federal_opportunities` | Up to 25 open SAM.gov notices matching title keywords (`roof*` = starts with), NAICS codes or prefixes, place-of-performance state, set-aside, notice type, posted date and deadline: title, agency, NAICS, set-aside, place, posted date, response deadline and SAM.gov link. |
+| `count_federal_opportunities` | How many open notices match, by notice type, state, industry, set-aside and agency, and how many close within 7 days. |
+| `who_is_hiring` | For one of 33 job categories: this week's open and new jobs, the employers with the most open jobs, the employers posting fastest, top U.S. states and levels. Staffing agencies are left out. |
+| `job_market_overview` | This week's totals: open and new jobs, remote share, jobs by category, and the employers that posted the most in the last 30 days. |
+
+All tools are read-only.
+
+## Where the data comes from
+
+- **Federal opportunities:** SAM.gov's public Contract Opportunities bulk file, downloaded once a day. "Open" means the response deadline is today or later.
+- **Hiring:** the public job feeds behind employers' career pages, indexed twice a day; the statistics are recomputed weekly and published at [jewellmine.com/data](https://jewellmine.com/data). Only counts and employer names are served, never the postings' text.
+
+## Limits, and the full data
+
+This server is a free, capped slice: 25 notices per search, without descriptions or contacts, and hiring numbers by category only. The full data is in two paid listings on Apify (I built both):
+
+- [SAM.gov Contract Opportunities](https://apify.com/mockingbird_siren/sam-gov-opportunities): every notice with full descriptions, contracting officer contacts, award notices and daily alerts for new matches.
+- [Companies Hiring](https://apify.com/mockingbird_siren/companies-hiring-signals) and the [Job Postings API](https://apify.com/mockingbird_siren/company-jobs-greenhouse-lever-ashby): any job title, location or level, one row per employer or per job.
+
+If you want the whole SAM.gov file yourself, for free, see [sam-gov-opportunities](https://github.com/wjewell3/sam-gov-opportunities).
+
+## Privacy
+
+The server stores nothing about you or your questions. Requests pass through Vercel, which keeps its standard short-lived request logs. Questions and issues: open an issue in this repository.
+
+## Run it yourself
+
+`server.py` is the whole server: Python 3.9+, standard library only.
+
+```
+SAM_OPEN_URL=<open notices file> JOBS_STATS=<jobs.json> python3 server.py 8000
+```
+
+then point your client at `http://127.0.0.1:8000/mcp`. The hosted version runs the same file as a Vercel function.
+
+## License
+
+MIT. The data is public: SAM.gov notices are U.S. government data, and the hiring numbers are counts of employers' public postings.
