@@ -3,8 +3,17 @@
   "name": "com.jewellmine/public-data",
   "title": "Federal bids and hiring data",
   "description": "Open SAM.gov federal contract opportunities and weekly who-is-hiring data. Free, no sign-in.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "websiteUrl": "https://jewellmine.com/data",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/wjewell3/public-data-mcp/main/assets/icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    }
+  ],
   "repository": {
     "url": "https://github.com/wjewell3/public-data-mcp",
     "source": "github"
