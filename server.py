@@ -4,8 +4,7 @@ career sites. Hosted at https://jewellmine.com/mcp (Streamable HTTP, no sign-in,
 The data comes from two public files that are rebuilt automatically:
   SAM_OPEN_URL   the SAM.gov notices still open for responses (rebuilt daily from SAM.gov's public bulk file)
   JOBS_STATS     the weekly open-jobs statistics published at https://jewellmine.com/data (file path or URL)
-Results are capped (25 notices per call); the full data, descriptions, contacts and alerts are in the paid Apify listings linked
-from each answer.
+Results are capped: 25 notices per call, without descriptions or contacts (each notice links to its SAM.gov page).
 
 Run locally:  SAM_OPEN_URL=... JOBS_STATS=... python3 server.py 8000   then point an MCP client at http://127.0.0.1:8000/mcp
 On Vercel the same file is the function (class `handler`)."""
@@ -15,10 +14,6 @@ from http.server import BaseHTTPRequestHandler
 NAME, VERSION = "public-data", "1.0.0"
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_NOTICES = 25
-SAM_LISTING = "https://apify.com/mockingbird_siren/sam-gov-opportunities"
-HIRING_LISTING = "https://apify.com/mockingbird_siren/companies-hiring-signals"
-JOBS_LISTING = "https://apify.com/mockingbird_siren/company-jobs-greenhouse-lever-ashby"
-FREE_CLI = "https://github.com/wjewell3/sam-gov-opportunities"
 UA = "public-data-mcp/1.0 (+https://jewellmine.com/data)"
 _CACHE = {}
 
@@ -75,6 +70,56 @@ FILTERS = {
 }
 
 
+US = set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI "
+         "SC SD TN TX UT VT VA WA WV WI WY PR GU VI AS MP".split())
+
+
+STATE_NAMES = dict(zip(                                             # full names an assistant may send instead of codes
+    [w.replace("_", " ") for w in (
+        "alabama alaska arizona arkansas california colorado connecticut delaware district_of_columbia florida georgia hawaii idaho "
+        "illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts michigan minnesota mississippi missouri montana "
+        "nebraska nevada new_hampshire new_jersey new_mexico new_york north_carolina north_dakota ohio oklahoma oregon pennsylvania "
+        "rhode_island south_carolina south_dakota tennessee texas utah vermont virginia washington west_virginia wisconsin wyoming "
+        "puerto_rico guam").split()],
+    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT "
+    "VT VA WA WV WI WY PR GU".split()))
+
+
+def _check(a, allowed):
+    """Reject bad input with a message the assistant can act on (instead of silently matching nothing)."""
+    extra = sorted(set(a) - set(allowed))
+    if extra:
+        raise ValueError(f"Unknown argument(s): {', '.join(extra)}. Allowed: {', '.join(sorted(allowed))}.")
+    for k in ("keywords", "naics_codes", "states", "set_asides", "notice_types"):
+        v = a.get(k)
+        if isinstance(v, str):
+            a[k] = v = [x.strip() for x in v.split(",") if x.strip()]
+        if v is not None and not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
+            raise ValueError(f"{k} must be a list of strings, e.g. [\"VA\", \"MD\"].")
+    if a.get("states"):
+        a["states"] = [STATE_NAMES.get(x.strip().lower(), x.strip().upper()) for x in a["states"]]
+    bad = [x for x in a.get("states") or [] if x not in US]
+    if bad:
+        raise ValueError(f"Not a two-letter U.S. state or territory code: {', '.join(bad)}. Example: [\"VA\", \"TX\"].")
+    bad = [x for x in a.get("naics_codes") or [] if not x.strip().isdigit() or not 2 <= len(x.strip()) <= 6]
+    if bad:
+        raise ValueError(f"NAICS codes are 2 to 6 digits (a prefix such as 5415 matches every code under it): {', '.join(bad)}.")
+    for k, lo in (("posted_within_days", 1), ("closes_within_days", 0), ("limit", 1)):
+        v = a.get(k)
+        if v is None or v == "":
+            continue
+        try:
+            iv = int(v)
+        except (TypeError, ValueError):
+            raise ValueError(f"{k} must be a whole number, got {v!r}.")
+        if iv < lo:
+            raise ValueError(f"{k} must be at least {lo}.")
+        a[k] = iv
+    if a.get("sort_by") not in (None, "", "newest", "closing_soonest"):
+        raise ValueError("sort_by must be 'newest' or 'closing_soonest'.")
+    return a
+
+
 def _match(n, a, today):
     title = n["title"].lower()
     kws = [k.strip().lower() for k in a.get("keywords") or [] if k.strip()]
@@ -114,6 +159,7 @@ def _line(n):
 
 
 def search_federal_opportunities(a):
+    _check(a, list(FILTERS) + ["sort_by", "limit"])
     today = dt.date.today()
     hits = [n for n in notices() if _match(n, a, today)]
     order = a.get("sort_by") or "newest"
@@ -123,16 +169,15 @@ def search_federal_opportunities(a):
     shown = hits[:k]
     text = (f"{len(hits)} open federal contract opportunities match (showing {len(shown)}, "
             f"{'soonest deadline' if order == 'closing_soonest' else 'newest'} first).\n" + "\n".join(_line(n) for n in shown)
-            + f"\n\nThis free search shows up to {MAX_NOTICES} open notices without descriptions or contacts. Full descriptions, "
-              f"contracting officer contacts, award and closed notices, and daily alerts for new matches: {SAM_LISTING} "
-              f"(paid per result). Free script for the whole daily SAM.gov file: {FREE_CLI}")
+            + f"\n\nResults are capped at {MAX_NOTICES} and leave out descriptions and contacts; those are on each notice's SAM.gov "
+              f"page. Source: SAM.gov Contract Opportunities, refreshed daily.")
     keep = ("noticeId", "title", "solicitationNumber", "type", "department", "subTier", "office", "postedDate", "responseDeadline",
             "naicsCode", "setAside", "placeOfPerformanceCity", "placeOfPerformanceState", "officeState", "url")
-    return text, {"total": len(hits), "returned": len(shown), "notices": [{k2: n[k2] for k2 in keep} for n in shown],
-                  "fullData": SAM_LISTING}
+    return text, {"total": len(hits), "returned": len(shown), "notices": [{k2: n[k2] for k2 in keep} for n in shown]}
 
 
 def count_federal_opportunities(a):
+    _check(a, FILTERS)
     today = dt.date.today()
     hits = [n for n in notices() if _match(n, a, today)]
     def top(key, m=10):
@@ -155,7 +200,7 @@ def count_federal_opportunities(a):
             f"By type: {fmt(out['byType'])}\nBy place of performance: {fmt(out['byPlaceOfPerformanceState'])} "
             f"({out['withoutPlaceOfPerformance']:,} name no place)\nBy industry: {fmt(out['byIndustry'])}\n"
             f"By set-aside: {fmt(out['bySetAside'])}\nBy agency: {fmt(out['byAgency'])}\n\n"
-            f"To list the notices, use search_federal_opportunities with the same filters. Full data and alerts: {SAM_LISTING}")
+            f"search_federal_opportunities lists the matching notices with the same filters.")
     return text, out
 
 
@@ -170,7 +215,7 @@ def who_is_hiring(a):
     cat = (a.get("category") or "").strip()
     match = next((c for c in js["categories"] if c.lower() == cat.lower()), None)
     if not match:
-        return f"Unknown category '{cat}'. Use one of: {', '.join(_cats())}.", {"error": "unknown category", "categories": _cats()}
+        raise ValueError(f"Unknown category '{cat}'. Use one of: {', '.join(_cats())}.")
     v = js["categories"][match]
     emp = "\n".join(f"- {x['company']}: {x['open']:,} open, {x['new30']:,} posted in 30 days" for x in v["companies"][:20])
     rising = "\n".join(f"- {x['company']}: {x['new30']:,} posted in 30 days ({x['open']:,} open)" for x in v["risingCompanies"][:10])
@@ -180,9 +225,7 @@ def who_is_hiring(a):
             f"7 days, {v['new30']:,} in the last 30; {v['remotePct']}% remote. Staffing agencies are left out of the employer lists.\n\n"
             f"Employers with the most open {match} jobs:\n{emp}\n\nHiring fastest (posted in the last 30 days):\n{rising}\n\n"
             f"Top U.S. states: {states}\nBy level (titles that name one): {levels}\n\n"
-            f"These are weekly category totals. For any job title, location or level, with every matching employer (open roles, new "
-            f"roles, locations, salary ranges): {HIRING_LISTING}. For the job postings themselves: {JOBS_LISTING}. "
-            f"Page: https://jewellmine.com/data")
+            f"These are weekly totals for the whole category. Source page: https://jewellmine.com/data")
     return text, {"category": match, "asOf": js["asOf"], **{k: v[k] for k in ("open", "new7", "new30", "remotePct", "companies",
                                                                                "risingCompanies", "states", "seniority")}}
 
@@ -196,8 +239,8 @@ def job_market_overview(a):
             f"{js['companies']:,} employers; {js['new7']:,} posted in the last 7 days and {js['new30']:,} in the last 30; "
             f"{js['remotePct']}% remote; {js['agencyPct']}% from staffing agencies. US {js['countries']['us']:,}, UK "
             f"{js['countries']['uk']:,}, Canada {js['countries']['ca']:,}.\n\nBy category (a job can be in more than one):\n{rows}\n\n"
-            f"Employers that posted the most in the last 30 days:\n{top}\n\nUse who_is_hiring for one category's employers and states. "
-            f"Searchable job postings: {JOBS_LISTING}. Page: https://jewellmine.com/data/open-jobs-index")
+            f"Employers that posted the most in the last 30 days:\n{top}\n\nwho_is_hiring gives one category's employers and states. "
+            f"Source page: https://jewellmine.com/data/open-jobs-index")
     return text, {"asOf": js["asOf"], "open": js["open"], "companies": js["companies"], "new7": js["new7"], "new30": js["new30"],
                   "remotePct": js["remotePct"], "categories": {c: {k: v[k] for k in ("open", "new7", "new30", "remotePct")} for c, v in cats},
                   "topCompaniesNew30": js["topCompaniesNew30"][:15]}
@@ -240,7 +283,7 @@ def tools():
 CALLS = {"search_federal_opportunities": search_federal_opportunities, "count_federal_opportunities": count_federal_opportunities,
          "who_is_hiring": who_is_hiring, "job_market_overview": job_market_overview}
 INSTRUCTIONS = ("Free, read-only public data: open U.S. federal contract opportunities from SAM.gov (daily) and hiring statistics from "
-                "employers' own career sites (weekly). Answers are capped; each one names the paid listing that returns the full data.")
+                "employers' own career sites (weekly). Notice searches return at most 25 notices; hiring numbers are weekly totals by job category.")
 
 
 def rpc(msg):
@@ -265,8 +308,11 @@ def rpc(msg):
         try:
             text, data = fn(params.get("arguments") or {})
             return ok({"content": [{"type": "text", "text": text}], "structuredContent": data, "isError": False})
+        except ValueError as e:                                      # bad input: say what to change
+            return ok({"content": [{"type": "text", "text": f"Invalid input: {e}"}], "isError": True})
         except Exception as e:                                       # a tool error the model can read, not a protocol error
-            return ok({"content": [{"type": "text", "text": f"Error: {type(e).__name__}: {e}"}], "isError": True})
+            return ok({"content": [{"type": "text", "text": f"The data source could not be read just now ({type(e).__name__}). "
+                                                            f"Try again in a minute."}], "isError": True})
     return err(-32601, f"method not found: {method}")
 
 
@@ -287,6 +333,9 @@ class handler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self._send(204)
+
+    def do_DELETE(self):                                             # stateless: there is no session to end
+        self._send(405, extra={"Allow": "POST, OPTIONS"})
 
     def do_GET(self):
         info = {"name": "Federal bids and hiring data (MCP server)", "transport": "streamable-http", "endpoint": "https://jewellmine.com/mcp",

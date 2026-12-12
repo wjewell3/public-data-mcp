@@ -32,7 +32,7 @@ Then ask in plain words:
 
 | Tool | What it returns |
 |---|---|
-| `search_federal_opportunities` | Up to 25 open SAM.gov notices matching title keywords (`roof*` = starts with), NAICS codes or prefixes, place-of-performance state, set-aside, notice type, posted date and deadline: title, agency, NAICS, set-aside, place, posted date, response deadline and SAM.gov link. |
+| `search_federal_opportunities` | Up to 25 open SAM.gov notices matching title keywords (`roof*` = starts with), NAICS codes or prefixes, place-of-performance state (code or name), set-aside, notice type, posted date and deadline: title, agency, NAICS, set-aside, place, posted date, response deadline and SAM.gov link. |
 | `count_federal_opportunities` | How many open notices match, by notice type, state, industry, set-aside and agency, and how many close within 7 days. |
 | `who_is_hiring` | For one of 33 job categories: this week's open and new jobs, the employers with the most open jobs, the employers posting fastest, top U.S. states and levels. Staffing agencies are left out. |
 | `job_market_overview` | This week's totals: open and new jobs, remote share, jobs by category, and the employers that posted the most in the last 30 days. |
@@ -55,7 +55,7 @@ If you want the whole SAM.gov file yourself, for free, see [sam-gov-opportunitie
 
 ## Privacy
 
-The server stores nothing about you or your questions. Requests pass through Vercel, which keeps its standard short-lived request logs. Questions and issues: open an issue in this repository.
+The server receives only the tool name and the search values your assistant sends, and stores nothing: no database, no cookies, no analytics. Requests pass through Vercel, which keeps its standard short-lived request logs. Full policy: [jewellmine.com/privacy](https://jewellmine.com/privacy#mcp). Questions and issues: open an issue in this repository.
 
 ## Run it yourself
 
