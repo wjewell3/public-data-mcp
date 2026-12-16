@@ -70,3 +70,7 @@ then point your client at `http://127.0.0.1:8000/mcp`. The hosted version runs t
 ## License
 
 MIT. The data is public: SAM.gov notices are U.S. government data, and the hiring numbers are counts of employers' public postings.
+
+## More public data APIs
+
+See the [JewellMine public data API guide](https://github.com/wjewell3/official-data-apis) for SEC funding notices, UK company records, and NYC permit searches. The guide shows Apify prices and links to each listing as it becomes public.
