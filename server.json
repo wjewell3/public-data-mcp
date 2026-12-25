@@ -3,7 +3,7 @@
   "name": "com.jewellmine/public-data",
   "title": "Federal bids, grants and hiring data",
   "description": "Open SAM.gov contract bids, Grants.gov grants and weekly who-is-hiring data, plus fish stocking and frost dates. Free, no sign-in.",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "websiteUrl": "https://jewellmine.com/data",
   "icons": [
     {

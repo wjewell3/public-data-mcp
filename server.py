@@ -11,7 +11,7 @@ On Vercel the same file is the function (class `handler`)."""
 import datetime as dt, gzip, json, os, re, time, urllib.request
 from http.server import BaseHTTPRequestHandler
 
-NAME, VERSION = "public-data", "1.6.0"
+NAME, VERSION = "public-data", "1.7.0"
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_NOTICES = 25
 UA = "public-data-mcp/1.0 (+https://jewellmine.com/data)"
@@ -509,6 +509,45 @@ def river_level(a):
     return text, {"state": st, "gauges": data}
 
 
+def buoy_conditions(a):
+    """Latest NOAA buoy reading (live from NDBC) with the month's 2-year averages, for buoys matching a name in a state."""
+    st = str(a.get("state") or "").strip()
+    st = US_STATES.get(st.upper(), next((v for v in list(US_STATES.values()) + ["U.S. Virgin Islands", "Offshore and international"] if v.lower() == st.lower()), ""))
+    if not st:
+        raise ValueError("state must be a US state name or code, or 'Offshore and international'")
+    d = _load("buoy" + st, f"https://jewellmine.com/buoys/{re.sub(r'[^a-z0-9]+', '-', st.lower()).strip('-')}/buoys.json", 3600)
+    norm = lambda x: re.sub(r"[^a-z0-9 ]", " ", (x or "").lower()).split()
+    q = norm(a.get("place"))
+    bs = [b for b in d["buoys"] if all(any(w.startswith(t) for w in norm(b["name"] + " " + b["id"] + " " + b["near"])) for t in q)] if q else d["buoys"]
+    bs = bs[:int(a.get("limit") or 3)]
+    if not bs:
+        return f"No {st} buoy matches. Browse {d['page']}", {"state": st, "buoys": []}
+    mon = time.strftime("%m")
+    out, data = [], []
+    for b in bs:
+        cur = {}
+        try:
+            lines = urllib.request.urlopen(urllib.request.Request(f"https://www.ndbc.noaa.gov/data/realtime2/{b['id']}.txt", headers={"User-Agent": UA}), timeout=10).read().decode().splitlines()
+            head = lines[0].lstrip("#").split()
+            row = dict(zip(head, lines[2].split()))
+            cur["time"] = f"{row['YY']}-{row['MM']}-{row['DD']} {row['hh']}:{row['mm']} UTC"
+            for k, key, conv in (("waterF", "WTMP", lambda c: round(c * 9 / 5 + 32)), ("waveFt", "WVHT", lambda m: round(m * 3.28084, 1)),
+                                 ("windMph", "WSPD", lambda v: round(v * 2.23694)), ("airF", "ATMP", lambda c: round(c * 9 / 5 + 32))):
+                if row.get(key, "MM") != "MM":
+                    cur[k] = conv(float(row[key]))
+        except Exception:
+            pass
+        avg = b["months"].get(mon, {})
+        parts = [f"water {cur['waterF']}F" if "waterF" in cur else "", f"waves {cur['waveFt']} ft" if "waveFt" in cur else "",
+                 f"wind {cur['windMph']} mph" if "windMph" in cur else "", f"air {cur['airF']}F" if "airF" in cur else ""]
+        line = f"- Buoy {b['id']} {b['name']} (near {b['near']}): " + (", ".join(p for p in parts if p) + f" at {cur['time']}" if cur.get("time") else "no live reading right now")
+        if "wtmp" in avg:
+            line += f"; this month's average water {round(avg['wtmp'] * 9 / 5 + 32)}F"
+        out.append(line + f". {b['url']}")
+        data.append({"id": b["id"], "name": b["name"], "url": b["url"], "latest": cur, "monthAverage": avg})
+    return f"{st} buoys (NOAA National Data Buoy Center):\n" + "\n".join(out) + "\nNot for navigation.", {"state": st, "buoys": data}
+
+
 def tools():
     ro = lambda title: {"title": title, "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
     search_props = dict(FILTERS, sort_by={"type": "string", "enum": ["newest", "closing_soonest"], "default": "newest",
@@ -564,6 +603,13 @@ def tools():
                                                           "river": {"type": "string", "description": "Part of the river or gauge name, e.g. Russian River or Guerneville."},
                                                           "limit": {"type": "integer", "minimum": 1, "maximum": 5, "default": 3}}, "required": ["state"]},
          "annotations": {"title": "Live river level and flood stage", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True}},
+        {"name": "buoy_conditions", "title": "Buoy water temperature and waves now",
+         "description": ("The latest reading (live from NOAA's National Data Buoy Center) of water temperature, wave height, wind and air temperature at NOAA buoys "
+                         "and coastal stations matching a name in a US state, with this month's two-year average water temperature and a link to monthly averages."),
+         "inputSchema": {"type": "object", "properties": {"state": {"type": "string", "description": "US state name or code (or 'Offshore and international'), e.g. Florida or FL."},
+                                                          "place": {"type": "string", "description": "Part of the buoy name, nearby town or station id, e.g. Canaveral or 41009."},
+                                                          "limit": {"type": "integer", "minimum": 1, "maximum": 5, "default": 3}}, "required": ["state"]},
+         "annotations": {"title": "Buoy water temperature and waves now", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True}},
         {"name": "tide_times", "title": "High and low tide times",
          "description": ("Predicted high and low tide times and heights (feet above MLLW, station local time) for NOAA tide stations in US coastal states and territories, "
                          "for the next 1 to 7 days, with a link to a 30-day tide table. Give a state and part of the place or station name."),
@@ -585,7 +631,7 @@ def tools():
 
 
 CALLS = {"search_federal_grants": search_federal_grants, "search_federal_opportunities": search_federal_opportunities, "count_federal_opportunities": count_federal_opportunities,
-         "who_is_hiring": who_is_hiring, "employer_hiring": employer_hiring, "job_market_overview": job_market_overview, "frost_dates": frost_dates, "fish_stocking": fish_stocking, "tide_times": tide_times, "river_level": river_level}
+         "who_is_hiring": who_is_hiring, "employer_hiring": employer_hiring, "job_market_overview": job_market_overview, "frost_dates": frost_dates, "fish_stocking": fish_stocking, "tide_times": tide_times, "river_level": river_level, "buoy_conditions": buoy_conditions}
 INSTRUCTIONS = ("Free, read-only public data: open U.S. federal contract opportunities from SAM.gov (daily), open federal grants from Grants.gov (daily) hiring statistics from "
                 "employers' own career sites (weekly), frost dates and hardiness zones by US ZIP code, and fish stocking by state and lake. Notice searches return at most 25 notices; hiring numbers are weekly totals by job category.")
 

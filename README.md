@@ -7,6 +7,7 @@ A free, read-only [MCP](https://modelcontextprotocol.io) server that lets Claude
 - **Fish stocking**: when a lake or stream was last stocked with trout or other hatchery fish, and what is scheduled, in 19 states and four Canadian provinces.
 - **Tide times**: predicted high and low tides for 3,000+ NOAA tide stations in US coastal states and territories.
 - **River levels**: live level and flood category for NOAA river gauges, with flood stages and record crests.
+- **Buoys**: live water temperature and waves at NOAA buoys and coastal stations, with monthly averages.
 - **Frost dates and hardiness zones** for any US ZIP code: last spring and first fall frost from the nearest NOAA weather station (1991-2020 normals) and the 2023 USDA plant hardiness zone.
 - **Who is hiring**, counted weekly from about 1.6 million jobs on employers' own career sites (Workday, Greenhouse, Lever, Ashby and 9 more hiring systems).
 
@@ -47,6 +48,7 @@ Then ask in plain words:
 | `fish_stocking` | For one of 19 states (CA, CT, GA, ID, KY, MD, MA, MI, MT, NH, NY, ND, OR, PA, TX, UT, VA, WA, WI) or Ontario, Manitoba, Alberta and Nova Scotia, Canada and optionally a lake/stream name or county: recent hatchery stocking dates, species and counts where published, scheduled stockings where the state posts them, and a page per water. From the state wildlife agencies' own records, rebuilt daily. |
 | `tide_times` | For a US coastal state or territory and part of a place name: predicted high and low tide times and heights (feet above MLLW, station local time) for the next 1 to 7 days at matching NOAA tide stations, with a link to a 30-day tide table. From NOAA CO-OPS predictions, rebuilt daily. |
 | `river_level` | For a US state and part of a river or place name: the live level, flow and flood category of matching NOAA river gauges, the NWS forecast peak where one is issued, each gauge's flood stages and record crest, and a page describing what floods at each level. From the National Water Prediction Service. |
+| `buoy_conditions` | For a US state and part of a buoy name, nearby town or station id: the latest water temperature, wave height, wind and air temperature, live from NOAA's National Data Buoy Center, with this month's two-year average water temperature and a page of monthly averages. |
 | `frost_dates` | For a 5-digit US ZIP code: typical last spring and first fall frost dates, the 1-in-10 late and early dates, the 2023 USDA hardiness zone, the nearest NOAA station and a link to a 26-vegetable planting calendar. |
 | `job_market_overview` | This week's totals: open and new jobs, remote share, jobs by category, and the employers that posted the most in the last 30 days. |
 
