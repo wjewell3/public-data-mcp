@@ -11,7 +11,7 @@ On Vercel the same file is the function (class `handler`)."""
 import datetime as dt, gzip, json, os, re, time, urllib.request
 from http.server import BaseHTTPRequestHandler
 
-NAME, VERSION = "public-data", "1.0.0"
+NAME, VERSION = "public-data", "1.1.0"
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_NOTICES = 25
 UA = "public-data-mcp/1.0 (+https://jewellmine.com/data)"
@@ -204,6 +204,81 @@ def count_federal_opportunities(a):
     return text, out
 
 
+# ---------------------------------------------------------------- federal grants (Grants.gov)
+
+APPLICANTS = {"nonprofits": {"12", "13"}, "small_businesses": {"23"}, "for_profit": {"22", "23"}, "individuals": {"21"},
+              "tribes": {"07", "11"}, "local_governments": {"01", "02", "04"}, "states": {"00"}, "school_districts": {"05"},
+              "universities": {"06", "20"}, "housing_authorities": {"08"}}
+GRANT_FILTERS = {
+    "keywords": {"type": "array", "items": {"type": "string"},
+                 "description": "Words to find in the grant title or summary (any of them, whole words, case-insensitive), e.g. [\"broadband\"]. End a word with * for 'starts with'."},
+    "applicant_type": {"type": "string", "enum": sorted(APPLICANTS),
+                       "description": "Only grants this kind of applicant can apply for. Grants open to any type of entity count for every kind."},
+    "category": {"type": "string", "description": "Grants.gov funding category, e.g. Health, Education, Environment, Science and Technology and other Research and Development."},
+    "agency": {"type": "string", "description": "Part of the agency name, e.g. National Science Foundation, NIH, Department of Energy."},
+    "status": {"type": "string", "enum": ["open", "forecast", "both"], "default": "open",
+               "description": "open: accepting applications now. forecast: announced but not yet open."},
+    "closing_within_days": {"type": "integer", "minimum": 1, "maximum": 365, "description": "Only open grants due within this many days."},
+    "min_award": {"type": "number", "description": "Only grants whose largest single award is at least this many dollars."},
+}
+
+
+def grants_data():
+    here = os.path.dirname(os.path.abspath(__file__))
+    return _load("grants", os.environ.get("GRANTS_DATA") or os.path.join(here, "..", "data", "stats", "grants.json"), 6 * 3600)
+
+
+def _grant_match(g, a, today):
+    st = a.get("status") or "open"
+    if st == "open" and g["status"] != "posted" or st == "forecast" and g["status"] != "forecasted":
+        return False
+    if a.get("applicant_type"):
+        if a["applicant_type"] not in APPLICANTS:
+            raise ValueError(f"applicant_type must be one of: {', '.join(sorted(APPLICANTS))}.")
+        if not (set(g["eligibility"]) & (APPLICANTS[a["applicant_type"]] | {"99"})):
+            return False
+    if a.get("category") and not any(a["category"].strip().lower() in c.lower() for c in g["categories"]):
+        return False
+    if a.get("agency"):
+        q = a["agency"].strip().lower()
+        if q not in g["agency"].lower() and not (q == "nih" and "national institutes of health" in g["agency"].lower()):
+            return False
+    if a.get("closing_within_days"):
+        if g["status"] != "posted" or not g["close"] or g["close"] > (today + dt.timedelta(days=int(a["closing_within_days"]))).isoformat():
+            return False
+    if a.get("min_award") and not (g.get("ceiling") or 0) >= float(a["min_award"]):
+        return False
+    if a.get("keywords"):
+        text = f"{g['title']} {g.get('summary') or ''}"
+        pats = [r"\b" + re.escape(k.strip().rstrip("*")) + ("" if k.strip().endswith("*") else r"\b") for k in a["keywords"] if k.strip()]
+        if pats and not any(re.search(p, text, re.I) for p in pats):
+            return False
+    return True
+
+
+def _money(x):
+    return "" if not x else f"${x / 1e6:,.1f} million" if x >= 1e6 else f"${x:,.0f}"
+
+
+def search_federal_grants(a):
+    _check(a, list(GRANT_FILTERS) + ["limit"])
+    d = grants_data()
+    today = dt.date.today()
+    hits = [g for g in d["grants"] if _grant_match(g, a, today)]
+    hits.sort(key=lambda g: (g["status"] != "posted", g["close"] or g.get("estPost") or "9999"))
+    k = max(1, min(int(a.get("limit") or 10), MAX_NOTICES))
+    def line(g):
+        aw = " to ".join(x for x in (_money(g.get("floor")), _money(g.get("ceiling"))) if x) or "award not given"
+        when = f"due {g['close']}" if g["status"] == "posted" and g["close"] else f"expected {g.get('estPost') or '?'}" if g["status"] == "forecasted" else "no due date"
+        return f"- {g['title']} | {g['number']} | {g['agency']} | {aw} | {when} | {g['page']}"
+    text = (f"{len(hits)} federal grants match (showing {min(k, len(hits))}, soonest due first; data as of {d['asOf']}).\n"
+            + "\n".join(line(g) for g in hits[:k])
+            + "\n\nEach link has the eligibility, funding and the Grants.gov notice. Source: Grants.gov, refreshed daily.")
+    keep = ("number", "title", "agency", "status", "open", "close", "estPost", "ceiling", "floor", "estimatedFunding", "expectedAwards",
+            "categories", "page", "grantsGov")
+    return text, {"total": len(hits), "returned": min(k, len(hits)), "asOf": d["asOf"], "grants": [{x: g.get(x) for x in keep} for g in hits[:k]]}
+
+
 # ---------------------------------------------------------------- hiring statistics
 
 def _cats():
@@ -267,6 +342,12 @@ def tools():
          "description": ("How many open SAM.gov contract opportunities match the filters, broken down by notice type, state, industry, "
                          "set-aside and agency, plus how many close within 7 days. Use it to size a market before listing notices."),
          "inputSchema": {"type": "object", "properties": FILTERS}, "annotations": ro("Count open federal contract opportunities")},
+        {"name": "search_federal_grants", "title": "Search open federal grants",
+         "description": ("Open and forecast U.S. federal grants from Grants.gov, refreshed daily. Filter by who can apply (nonprofits, small "
+                         "businesses, individuals, tribes, local governments and more), funding category, agency, keywords, due date and award "
+                         f"size. Returns up to {MAX_NOTICES} grants with number, agency, award range, due date and a page with eligibility and funding."),
+         "inputSchema": {"type": "object", "properties": dict(GRANT_FILTERS, limit={"type": "integer", "minimum": 1, "maximum": MAX_NOTICES, "default": 10})},
+         "annotations": ro("Search open federal grants")},
         {"name": "who_is_hiring", "title": "Who is hiring in a job category",
          "description": ("This week's employers with the most open jobs in one job category (from employers' own career sites, staffing "
                          "agencies left out), the employers posting fastest, the top U.S. states and the mix of levels."),
@@ -280,9 +361,9 @@ def tools():
     ]
 
 
-CALLS = {"search_federal_opportunities": search_federal_opportunities, "count_federal_opportunities": count_federal_opportunities,
+CALLS = {"search_federal_grants": search_federal_grants, "search_federal_opportunities": search_federal_opportunities, "count_federal_opportunities": count_federal_opportunities,
          "who_is_hiring": who_is_hiring, "job_market_overview": job_market_overview}
-INSTRUCTIONS = ("Free, read-only public data: open U.S. federal contract opportunities from SAM.gov (daily) and hiring statistics from "
+INSTRUCTIONS = ("Free, read-only public data: open U.S. federal contract opportunities from SAM.gov (daily), open federal grants from Grants.gov (daily) and hiring statistics from "
                 "employers' own career sites (weekly). Notice searches return at most 25 notices; hiring numbers are weekly totals by job category.")
 
 
@@ -296,7 +377,7 @@ def rpc(msg):
     if method == "initialize":
         want = params.get("protocolVersion")
         return ok({"protocolVersion": want if want in PROTOCOLS else PROTOCOLS[0], "capabilities": {"tools": {"listChanged": False}},
-                   "serverInfo": {"name": NAME, "title": "Federal bids and hiring data", "version": VERSION}, "instructions": INSTRUCTIONS})
+                   "serverInfo": {"name": NAME, "title": "Federal bids, grants and hiring data", "version": VERSION}, "instructions": INSTRUCTIONS})
     if method == "ping":
         return ok({})
     if method == "tools/list":
