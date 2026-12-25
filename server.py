@@ -11,7 +11,7 @@ On Vercel the same file is the function (class `handler`)."""
 import datetime as dt, gzip, json, os, re, time, urllib.request
 from http.server import BaseHTTPRequestHandler
 
-NAME, VERSION = "public-data", "1.5.0"
+NAME, VERSION = "public-data", "1.6.0"
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_NOTICES = 25
 UA = "public-data-mcp/1.0 (+https://jewellmine.com/data)"
@@ -394,7 +394,7 @@ def fish_stocking(a):
     st = str(a.get("state") or "").strip()
     st = _ABBR.get(st.upper(), st.title())
     if st not in FISH_STATES:
-        raise ValueError("state must be one of: " + ", ".join(FISH_STATES) + " (Washington and New York are on jewellmine.com/fishing pages only)")
+        raise ValueError("state must be one of: " + ", ".join(FISH_STATES))
     d = _load("fish" + st, f"https://jewellmine.com/fishing/{st.lower().replace(' ', '-')}/stocking.json", 3600)
     norm = lambda x: re.sub(r"[^a-z0-9 ]", "", (x or "").lower())
     ws = d["waters"]
@@ -414,6 +414,99 @@ def fish_stocking(a):
     text = (f"{st} stocking from {d['source']} (as of {d['asOf']}), newest first:\n" + "\n".join(line(w) for w in ws)
             + f"\nAll {st} waters: {d['page']}")
     return text, {"state": st, "asOf": d["asOf"], "source": d["source"], "waters": ws}
+
+
+TIDE_STATES = {"AL": "Alabama", "AK": "Alaska", "CA": "California", "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia", "FL": "Florida", "GA": "Georgia",
+               "HI": "Hawaii", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts", "MS": "Mississippi", "NH": "New Hampshire", "NJ": "New Jersey",
+               "NY": "New York", "NC": "North Carolina", "OR": "Oregon", "PA": "Pennsylvania", "PR": "Puerto Rico", "RI": "Rhode Island", "SC": "South Carolina",
+               "TX": "Texas", "VA": "Virginia", "VI": "U.S. Virgin Islands", "WA": "Washington"}
+
+
+def tide_times(a):
+    """High and low tide predictions (NOAA CO-OPS) for stations matching a place name in a coastal state, next 1 to 7 days."""
+    st = str(a.get("state") or "").strip()
+    st = TIDE_STATES.get(st.upper(), next((v for v in TIDE_STATES.values() if v.lower() == st.lower()), ""))
+    if not st:
+        raise ValueError("state must be a US coastal state or territory: " + ", ".join(sorted(TIDE_STATES.values())))
+    d = _load("tide" + st, f"https://jewellmine.com/tides/{re.sub(r'[^a-z0-9]+', '-', st.lower()).strip('-')}/tides.json", 3600)
+    norm = lambda x: re.sub(r"[^a-z0-9 ]", " ", (x or "").lower()).split()
+    q = norm(a.get("place"))
+    ss = d["stations"]
+    if q:
+        ss = [s for s in ss if all(any(w.startswith(t) for w in norm(s["name"])) for t in q)]
+    days = max(1, min(7, int(a.get("days") or 2)))
+    ss = ss[:int(a.get("limit") or 5)]
+    if not ss:
+        return f"No {st} tide station matches '{a.get('place')}'. Browse {d['page']}", {"state": st, "stations": []}
+    def t12(s):
+        h = int(s[11:13]); return f"{(h % 12) or 12}:{s[14:16]} {'AM' if h < 12 else 'PM'}"
+    out, data = [], []
+    for s in ss:
+        dates = sorted({x[0][:10] for x in s["hl"]})[:days]
+        lines = []
+        for dd in dates:
+            ev = [x for x in s["hl"] if x[0][:10] == dd]
+            lines.append(f"  {dd}: " + ", ".join(f"{'high' if x[2] == 'H' else 'low'} {t12(x[0])} ({0.0 if abs(x[1]) < 0.05 else x[1]:.1f} ft)" for x in ev))
+        out.append(f"- {s['name']} (NOAA {s['id']}):\n" + "\n".join(lines) + f"\n  30-day table: {s['url']}")
+        data.append({"name": s["name"], "id": s["id"], "url": s["url"], "tides": [x for x in s["hl"] if x[0][:10] in dates]})
+    text = f"{st} tide predictions ({d['units']}; from {d['source']}, as of {d['asOf']}):\n" + "\n".join(out) + "\nPredictions only: wind and storms change real water levels. Not for navigation."
+    return text, {"state": st, "asOf": d["asOf"], "stations": data}
+
+
+US_STATES = {"AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia",
+             "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana", "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana",
+             "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska",
+             "NV": "Nevada", "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York", "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio",
+             "OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania", "PR": "Puerto Rico", "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota", "TN": "Tennessee",
+             "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming"}
+
+
+def river_level(a):
+    """Live river level, flow and flood category for NOAA river gauges matching a name in a state, with flood stages and record crest."""
+    st = str(a.get("state") or "").strip()
+    st = US_STATES.get(st.upper(), next((v for v in US_STATES.values() if v.lower() == st.lower()), ""))
+    if not st:
+        raise ValueError("state must be a US state name or two-letter code")
+    d = _load("river" + st, f"https://jewellmine.com/rivers/{re.sub(r'[^a-z0-9]+', '-', st.lower()).strip('-')}/gauges.json", 3600)
+    norm = lambda x: re.sub(r"[^a-z0-9 ]", " ", (x or "").lower()).split()
+    q = norm(a.get("river")) + norm(a.get("place"))
+    gs = [g for g in d["gauges"] if all(any(w.startswith(t) for w in norm(g["name"] + " " + g["county"])) for t in q)] if q else d["gauges"]
+    gs = gs[:int(a.get("limit") or 3)]
+    if not gs:
+        return f"No {st} river gauge matches. Browse {d['page']}", {"state": st, "gauges": []}
+    cats = [("major", "major flooding"), ("moderate", "moderate flooding"), ("minor", "minor flooding"), ("action", "near flood stage (action stage)")]
+    out, data = [], []
+    for g in gs:
+        cur = None
+        try:
+            j = json.loads(urllib.request.urlopen(urllib.request.Request(f"https://api.water.noaa.gov/nwps/v1/gauges/{g['lid']}/stageflow", headers={"User-Agent": UA}), timeout=12).read())
+            ob = [p for p in (j.get("observed") or {}).get("data", []) if p.get("primary", -999) > -900]
+            fc = [p for p in (j.get("forecast") or {}).get("data", []) if p.get("primary", -999) > -900]
+            if ob:
+                cur = {"stage": ob[-1]["primary"], "time": ob[-1]["validTime"].replace("T", " ")[:16], "flow": ob[-1].get("secondary"), "flowUnits": (j.get("observed") or {}).get("secondaryUnits", "")}
+                fc = [p for p in fc if p["validTime"] > ob[-1]["validTime"]]
+                if fc:
+                    mx = max(fc, key=lambda p: p["primary"])
+                    cur["forecastPeak"] = {"stage": mx["primary"], "time": mx["validTime"].replace("T", " ")[:16]}
+        except Exception:
+            pass
+        cat = lambda v: next((lbl for k, lbl in cats if k in g["stages"] and v >= g["stages"][k]), "below flood stage")
+        line = f"- {g['name']}" + (f" ({g['county']} County)" if g["county"] else "") + ": "
+        if cur:
+            fl = cur.get("flow")
+            line += f"{cur['stage']:.2f} ft at {cur['time']} UTC, {cat(cur['stage'])}" + (f", flow {fl * 1000:,.0f} cfs" if fl and fl > 0 and cur['flowUnits'] == 'kcfs' else "")
+            if cur.get("forecastPeak"):
+                line += f"; NWS forecast peak {cur['forecastPeak']['stage']:.1f} ft at {cur['forecastPeak']['time']} UTC ({cat(cur['forecastPeak']['stage'])})"
+        else:
+            line += "no live reading right now"
+        if "minor" in g["stages"]:
+            line += f". Flood stage {g['stages']['minor']} ft"
+        if g.get("record"):
+            line += f"; record crest {g['record'][0]} ft on {g['record'][1]}"
+        out.append(line + f". {g['url']}")
+        data.append(dict(g, current=cur))
+    text = f"{st} river levels (NOAA National Water Prediction Service, live):\n" + "\n".join(out) + "\nFor warnings follow the National Weather Service and local officials."
+    return text, {"state": st, "gauges": data}
 
 
 def tools():
@@ -464,6 +557,21 @@ def tools():
                                                           "county": {"type": "string", "description": "County (or area) name."},
                                                           "limit": {"type": "integer", "minimum": 1, "maximum": 25, "default": 15}}, "required": ["state"]},
          "annotations": ro("When was a lake or stream stocked with fish")},
+        {"name": "river_level", "title": "Live river level and flood stage",
+         "description": ("Live water level, flow and flood category for NOAA river gauges in a US state, with each gauge's flood stages, record crest, NWS forecast peak "
+                         "where available, and a link to a page describing what floods at each level. Give a state and part of the river or place name."),
+         "inputSchema": {"type": "object", "properties": {"state": {"type": "string", "description": "US state name or two-letter code, e.g. Tennessee or TN."},
+                                                          "river": {"type": "string", "description": "Part of the river or gauge name, e.g. Russian River or Guerneville."},
+                                                          "limit": {"type": "integer", "minimum": 1, "maximum": 5, "default": 3}}, "required": ["state"]},
+         "annotations": {"title": "Live river level and flood stage", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True}},
+        {"name": "tide_times", "title": "High and low tide times",
+         "description": ("Predicted high and low tide times and heights (feet above MLLW, station local time) for NOAA tide stations in US coastal states and territories, "
+                         "for the next 1 to 7 days, with a link to a 30-day tide table. Give a state and part of the place or station name."),
+         "inputSchema": {"type": "object", "properties": {"state": {"type": "string", "description": "Coastal state or territory name or two-letter code, e.g. South Carolina or SC."},
+                                                          "place": {"type": "string", "description": "Part of the station or place name, e.g. Folly Beach or Charleston."},
+                                                          "days": {"type": "integer", "minimum": 1, "maximum": 7, "default": 2},
+                                                          "limit": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5}}, "required": ["state"]},
+         "annotations": ro("High and low tide times")},
         {"name": "frost_dates", "title": "Frost dates and hardiness zone by ZIP code",
          "description": ("Last spring and first fall frost dates (typical year and 1-in-10 late/early) and the 2023 USDA plant hardiness zone for a "
                          "US ZIP code, from the nearest NOAA weather station's 1991-2020 climate normals, with a link to a planting calendar for 26 vegetables."),
@@ -477,7 +585,7 @@ def tools():
 
 
 CALLS = {"search_federal_grants": search_federal_grants, "search_federal_opportunities": search_federal_opportunities, "count_federal_opportunities": count_federal_opportunities,
-         "who_is_hiring": who_is_hiring, "employer_hiring": employer_hiring, "job_market_overview": job_market_overview, "frost_dates": frost_dates, "fish_stocking": fish_stocking}
+         "who_is_hiring": who_is_hiring, "employer_hiring": employer_hiring, "job_market_overview": job_market_overview, "frost_dates": frost_dates, "fish_stocking": fish_stocking, "tide_times": tide_times, "river_level": river_level}
 INSTRUCTIONS = ("Free, read-only public data: open U.S. federal contract opportunities from SAM.gov (daily), open federal grants from Grants.gov (daily) hiring statistics from "
                 "employers' own career sites (weekly), frost dates and hardiness zones by US ZIP code, and fish stocking by state and lake. Notice searches return at most 25 notices; hiring numbers are weekly totals by job category.")
 
