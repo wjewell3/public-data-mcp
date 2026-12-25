@@ -28,6 +28,7 @@ Then ask in plain words:
 - "How many open federal construction opportunities are set aside for service-disabled veteran-owned businesses, by state?"
 - "What federal environment grants can a nonprofit apply for right now?"
 - "Which employers are hiring the most nurses right now, and in which states?"
+- "Is Anduril hiring, and for what kinds of roles?"
 - "Give me this week's job market overview."
 
 ## Tools
@@ -38,6 +39,7 @@ Then ask in plain words:
 | `count_federal_opportunities` | How many open notices match, by notice type, state, industry, set-aside and agency, and how many close within 7 days. |
 | `search_federal_grants` | Up to 25 open or forecast Grants.gov grants matching who can apply, funding category, agency, title or summary keywords, due date and award size: number, agency, award range, due date and a page with full eligibility and funding. |
 | `who_is_hiring` | For one of 33 job categories: this week's open and new jobs, the employers with the most open jobs, the employers posting fastest, top U.S. states and levels. Staffing agencies are left out. |
+| `employer_hiring` | For one company (about 1,800 employers with 75+ open jobs on their own careers sites): this week's open and new jobs, remote share, jobs by field and US state, recent titles, published pay and the careers-site link. |
 | `job_market_overview` | This week's totals: open and new jobs, remote share, jobs by category, and the employers that posted the most in the last 30 days. |
 
 All tools are read-only.

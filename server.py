@@ -11,7 +11,7 @@ On Vercel the same file is the function (class `handler`)."""
 import datetime as dt, gzip, json, os, re, time, urllib.request
 from http.server import BaseHTTPRequestHandler
 
-NAME, VERSION = "public-data", "1.1.0"
+NAME, VERSION = "public-data", "1.2.0"
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_NOTICES = 25
 UA = "public-data-mcp/1.0 (+https://jewellmine.com/data)"
@@ -305,6 +305,45 @@ def who_is_hiring(a):
                                                                                "risingCompanies", "states", "seniority")}}
 
 
+def employers_data():
+    here = os.path.dirname(os.path.abspath(__file__))
+    return _load("employers", os.environ.get("EMPLOYERS_DATA") or os.path.join(here, "..", "data", "stats", "employers.json"), 6 * 3600)
+
+
+def _norm(x):
+    return re.sub(r"[^a-z0-9]+", " ", x.lower()).strip()
+
+
+def employer_hiring(a):
+    _check(a, ["company"])
+    q = _norm(a.get("company") or "")
+    if len(q) < 2:
+        raise ValueError("Give a company name, e.g. Boeing or CVS Health.")
+    d = employers_data()
+    names = list(d["employers"])
+    exact = [n for n in names if _norm(n) == q]
+    word = lambda small, big: re.search(r"(^| )" + re.escape(small) + r"( |$)", big) is not None
+    hits = exact or sorted((n for n in names if word(q, _norm(n)) or len(_norm(n)) >= 4 and word(_norm(n), q)),
+                           key=lambda n: -d["employers"][n]["open"])
+    if not hits:
+        return (f"No page for '{a['company']}': this covers the {len(names):,} employers with at least 75 open jobs on the careers sites "
+                f"the index reads (week of {d['asOf']}). The company may post fewer jobs, use another careers system, or only use job boards.",
+                {"found": False, "asOf": d["asOf"]})
+    n = hits[0]
+    v = d["employers"][n]
+    cats = "; ".join(f"{c}: {k:,}" for c, k in v["categories"][:8]) or "-"
+    sts = "; ".join(f"{s}: {k:,}" for s, k in v["states"][:10]) or "none in the US"
+    pay = v.get("payUSDYear")
+    pay_t = f"\nPublished pay (yearly, USD): median ${pay['median']:,.0f}, middle half ${pay['p25']:,.0f} to ${pay['p75']:,.0f}." if pay and pay.get("median") else ""
+    others = f"\nOther matches: {', '.join(hits[1:6])}." if len(hits) > 1 else ""
+    text = (f"{n}, week of {d['asOf']}: {v['open']:,} open jobs on its careers site, {v['new30']:,} posted in the last 30 days and "
+            f"{v['new7']:,} in the last 7; {v['remotePct']}% remote.\nBy field: {cats}\nBy US state: {sts}\n"
+            f"Recent titles: {'; '.join(v['recentTitles'][:10]) or '-'}{pay_t}\nApply: {v.get('careersUrl') or 'see the company careers site'}\n"
+            f"Page: {v['page']}{others}")
+    return text, {"found": True, "asOf": d["asOf"], "company": n, **{k: v.get(k) for k in ("open", "new7", "new30", "remotePct", "categories",
+                                                                                            "states", "recentTitles", "payUSDYear", "careersUrl", "page")}}
+
+
 def job_market_overview(a):
     js = jobs_stats()
     cats = sorted(js["categories"].items(), key=lambda kv: -kv[1]["open"])
@@ -354,6 +393,12 @@ def tools():
          "inputSchema": {"type": "object", "properties": {"category": dict({"type": "string", "description": "Job category, e.g. Healthcare, Software, Data & Analytics."}, **cat_enum)},
                          "required": ["category"]},
          "annotations": ro("Who is hiring in a job category")},
+        {"name": "employer_hiring", "title": "Is a company hiring",
+         "description": ("This week's open jobs at one employer (about 1,800 employers with at least 75 open jobs on their own careers sites): "
+                         "open and new jobs, remote share, jobs by field and US state, recent titles, published pay and the careers-site link."),
+         "inputSchema": {"type": "object", "properties": {"company": {"type": "string", "description": "Company name, e.g. Boeing, CVS Health, Anduril."}},
+                         "required": ["company"]},
+         "annotations": ro("Is a company hiring")},
         {"name": "job_market_overview", "title": "Job market overview",
          "description": ("This week's totals for jobs on employers' own career sites: open and newly posted jobs, remote share, jobs "
                          "by category, and the employers that posted the most in the last 30 days."),
@@ -362,7 +407,7 @@ def tools():
 
 
 CALLS = {"search_federal_grants": search_federal_grants, "search_federal_opportunities": search_federal_opportunities, "count_federal_opportunities": count_federal_opportunities,
-         "who_is_hiring": who_is_hiring, "job_market_overview": job_market_overview}
+         "who_is_hiring": who_is_hiring, "employer_hiring": employer_hiring, "job_market_overview": job_market_overview}
 INSTRUCTIONS = ("Free, read-only public data: open U.S. federal contract opportunities from SAM.gov (daily), open federal grants from Grants.gov (daily) and hiring statistics from "
                 "employers' own career sites (weekly). Notice searches return at most 25 notices; hiring numbers are weekly totals by job category.")
 
