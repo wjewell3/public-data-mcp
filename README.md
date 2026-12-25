@@ -4,7 +4,7 @@ A free, read-only [MCP](https://modelcontextprotocol.io) server that lets Claude
 
 - **Open U.S. federal contract opportunities** from SAM.gov: solicitations, RFQs, sources sought and presolicitations still accepting responses, refreshed daily.
 - **Open U.S. federal grants** from Grants.gov, open now or forecast, refreshed daily, filterable by who can apply (nonprofits, small businesses, individuals, tribes, local governments and more).
-- **Fish stocking**: when a lake or stream was last stocked with trout or other hatchery fish, and what is scheduled, in 17 states and three Canadian provinces.
+- **Fish stocking**: when a lake or stream was last stocked with trout or other hatchery fish, and what is scheduled, in 17 states and four Canadian provinces.
 - **Frost dates and hardiness zones** for any US ZIP code: last spring and first fall frost from the nearest NOAA weather station (1991-2020 normals) and the 2023 USDA plant hardiness zone.
 - **Who is hiring**, counted weekly from about 1.6 million jobs on employers' own career sites (Workday, Greenhouse, Lever, Ashby and 9 more hiring systems).
 
@@ -42,7 +42,7 @@ Then ask in plain words:
 | `search_federal_grants` | Up to 25 open or forecast Grants.gov grants matching who can apply, funding category, agency, title or summary keywords, due date and award size: number, agency, award range, due date and a page with full eligibility and funding. |
 | `who_is_hiring` | For one of 33 job categories: this week's open and new jobs, the employers with the most open jobs, the employers posting fastest, top U.S. states and levels. Staffing agencies are left out. |
 | `employer_hiring` | For one company (about 1,800 employers with 75+ open jobs on their own careers sites): this week's open and new jobs, remote share, jobs by field and US state, recent titles, published pay and the careers-site link. |
-| `fish_stocking` | For one of 17 states (CA, CT, GA, ID, KY, MD, MA, MI, MT, NH, ND, OR, PA, TX, UT, VA, WI) or Ontario, Manitoba and Alberta, Canada and optionally a lake/stream name or county: recent hatchery stocking dates, species and counts where published, scheduled stockings where the state posts them, and a page per water. From the state wildlife agencies' own records, rebuilt daily. |
+| `fish_stocking` | For one of 17 states (CA, CT, GA, ID, KY, MD, MA, MI, MT, NH, ND, OR, PA, TX, UT, VA, WI) or Ontario, Manitoba, Alberta and Nova Scotia, Canada and optionally a lake/stream name or county: recent hatchery stocking dates, species and counts where published, scheduled stockings where the state posts them, and a page per water. From the state wildlife agencies' own records, rebuilt daily. |
 | `frost_dates` | For a 5-digit US ZIP code: typical last spring and first fall frost dates, the 1-in-10 late and early dates, the 2023 USDA hardiness zone, the nearest NOAA station and a link to a 26-vegetable planting calendar. |
 | `job_market_overview` | This week's totals: open and new jobs, remote share, jobs by category, and the employers that posted the most in the last 30 days. |
 
