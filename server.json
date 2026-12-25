@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.jewellmine/public-data",
   "title": "Federal bids, grants and hiring data",
-  "description": "Open SAM.gov contract bids, Grants.gov grants and weekly who-is-hiring data, plus frost dates by ZIP. Free, no sign-in.",
-  "version": "1.3.0",
+  "description": "Open SAM.gov contract bids, Grants.gov grants and weekly who-is-hiring data, plus fish stocking and frost dates. Free, no sign-in.",
+  "version": "1.4.0",
   "websiteUrl": "https://jewellmine.com/data",
   "icons": [
     {

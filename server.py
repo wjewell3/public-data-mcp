@@ -11,7 +11,7 @@ On Vercel the same file is the function (class `handler`)."""
 import datetime as dt, gzip, json, os, re, time, urllib.request
 from http.server import BaseHTTPRequestHandler
 
-NAME, VERSION = "public-data", "1.3.0"
+NAME, VERSION = "public-data", "1.4.0"
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_NOTICES = 25
 UA = "public-data-mcp/1.0 (+https://jewellmine.com/data)"
@@ -383,6 +383,39 @@ def frost_dates(a):
                   "stationPage": f"https://jewellmine.com/garden/{v[5]}/frost/{v[6]}", "plantingCalendar": page}
 
 
+FISH_STATES = ["California", "Connecticut", "Idaho", "Kentucky", "Maryland", "Massachusetts", "Michigan", "Montana", "New Hampshire", "North Dakota",
+               "Oregon", "Pennsylvania", "Texas", "Utah", "Virginia", "Wisconsin"]
+_ABBR = {"CA": "California", "CT": "Connecticut", "ID": "Idaho", "KY": "Kentucky", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MT": "Montana",
+         "NH": "New Hampshire", "ND": "North Dakota", "OR": "Oregon", "PA": "Pennsylvania", "TX": "Texas", "UT": "Utah", "VA": "Virginia", "WI": "Wisconsin"}
+
+
+def fish_stocking(a):
+    """Hatchery fish stocking by state, water or county, from state wildlife agencies' records (rebuilt daily)."""
+    st = str(a.get("state") or "").strip()
+    st = _ABBR.get(st.upper(), st.title())
+    if st not in FISH_STATES:
+        raise ValueError("state must be one of: " + ", ".join(FISH_STATES) + " (Washington and New York are on jewellmine.com/fishing pages only)")
+    d = _load("fish" + st, f"https://jewellmine.com/fishing/{st.lower().replace(' ', '-')}/stocking.json", 3600)
+    norm = lambda x: re.sub(r"[^a-z0-9 ]", "", (x or "").lower())
+    ws = d["waters"]
+    water, county = norm(a.get("water")), norm(a.get("county")).replace(" county", "")
+    if water:
+        ws = [w for w in ws if water in norm(w["name"])]
+    if county:
+        ws = [w for w in ws if county == norm(w["area"]) or county in norm(w["town"])]
+    last = lambda w: w["stocked"][0][0] if w["stocked"] else ""
+    ws = sorted(ws, key=last, reverse=True)[:int(a.get("limit") or 15)]
+    if not ws:
+        return f"No stocked water in {st} matches. Browse {d['page']}", {"state": st, "waters": []}
+    def line(w):
+        s_ = "; ".join(f"{r[0]} {r[1]}" + (f" ({r[2]:,})" if r[2] else "") for r in w["stocked"][:4]) or "no dated stocking"
+        nx = "; ".join(f"{r[0]} {r[1]}" for r in w["scheduled"][:3])
+        return f"- {w['name']} ({', '.join(x for x in (w['town'], w['area']) if x)}): {s_}" + (f". Scheduled: {nx}" if nx else "") + f". {w['url']}"
+    text = (f"{st} stocking from {d['source']} (as of {d['asOf']}), newest first:\n" + "\n".join(line(w) for w in ws)
+            + f"\nAll {st} waters: {d['page']}")
+    return text, {"state": st, "asOf": d["asOf"], "source": d["source"], "waters": ws}
+
+
 def tools():
     ro = lambda title: {"title": title, "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
     search_props = dict(FILTERS, sort_by={"type": "string", "enum": ["newest", "closing_soonest"], "default": "newest",
@@ -422,6 +455,15 @@ def tools():
          "inputSchema": {"type": "object", "properties": {"company": {"type": "string", "description": "Company name, e.g. Boeing, CVS Health, Anduril."}},
                          "required": ["company"]},
          "annotations": ro("Is a company hiring")},
+        {"name": "fish_stocking", "title": "When was a lake or stream stocked with fish",
+         "description": ("Hatchery trout and fish stocking from state wildlife agencies' own records, rebuilt daily, for " + ", ".join(FISH_STATES) + ". "
+                         "Give a state and optionally a water name or county: returns recent stocking dates, species and counts where published, scheduled "
+                         "upcoming stockings where the state publishes them, and a page link for each water."),
+         "inputSchema": {"type": "object", "properties": {"state": {"type": "string", "description": "State name or two-letter code, e.g. Pennsylvania or PA."},
+                                                          "water": {"type": "string", "description": "Part of a lake or stream name, e.g. Spring Creek."},
+                                                          "county": {"type": "string", "description": "County (or area) name."},
+                                                          "limit": {"type": "integer", "minimum": 1, "maximum": 25, "default": 15}}, "required": ["state"]},
+         "annotations": ro("When was a lake or stream stocked with fish")},
         {"name": "frost_dates", "title": "Frost dates and hardiness zone by ZIP code",
          "description": ("Last spring and first fall frost dates (typical year and 1-in-10 late/early) and the 2023 USDA plant hardiness zone for a "
                          "US ZIP code, from the nearest NOAA weather station's 1991-2020 climate normals, with a link to a planting calendar for 26 vegetables."),
@@ -435,9 +477,9 @@ def tools():
 
 
 CALLS = {"search_federal_grants": search_federal_grants, "search_federal_opportunities": search_federal_opportunities, "count_federal_opportunities": count_federal_opportunities,
-         "who_is_hiring": who_is_hiring, "employer_hiring": employer_hiring, "job_market_overview": job_market_overview, "frost_dates": frost_dates}
+         "who_is_hiring": who_is_hiring, "employer_hiring": employer_hiring, "job_market_overview": job_market_overview, "frost_dates": frost_dates, "fish_stocking": fish_stocking}
 INSTRUCTIONS = ("Free, read-only public data: open U.S. federal contract opportunities from SAM.gov (daily), open federal grants from Grants.gov (daily) hiring statistics from "
-                "employers' own career sites (weekly), and frost dates and hardiness zones by US ZIP code. Notice searches return at most 25 notices; hiring numbers are weekly totals by job category.")
+                "employers' own career sites (weekly), frost dates and hardiness zones by US ZIP code, and fish stocking by state and lake. Notice searches return at most 25 notices; hiring numbers are weekly totals by job category.")
 
 
 def rpc(msg):
