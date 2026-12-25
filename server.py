@@ -11,7 +11,7 @@ On Vercel the same file is the function (class `handler`)."""
 import datetime as dt, gzip, json, os, re, time, urllib.request
 from http.server import BaseHTTPRequestHandler
 
-NAME, VERSION = "public-data", "1.2.0"
+NAME, VERSION = "public-data", "1.3.0"
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_NOTICES = 25
 UA = "public-data-mcp/1.0 (+https://jewellmine.com/data)"
@@ -360,6 +360,29 @@ def job_market_overview(a):
                   "topCompaniesNew30": js["topCompaniesNew30"][:15]}
 
 
+_MD = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+
+def frost_dates(a):
+    """Frost dates and hardiness zone for a US ZIP code (nearest NOAA station, 1991-2020 normals; 2023 USDA zone map)."""
+    z = str(a.get("zip") or "").strip()
+    if not re.fullmatch(r"\d{5}", z):
+        raise ValueError("zip must be a 5-digit US ZIP code")
+    data = _load("zip" + z[:3], f"https://jewellmine.com/garden/zip/{z[:3]}.json", 86400)
+    v = data.get(z)
+    if not v:
+        return (f"No frost data for ZIP {z}: it may be frost-free (Hawaii, south Florida), outside the 49 states covered, or have no NOAA station within about 40 miles.",
+                {"found": False, "zip": z})
+    f = lambda md: f"{_MD[int(md[:2]) - 1]} {int(md[3:])}"
+    page = f"https://jewellmine.com/garden/planting-calendar?zip={z}"
+    text = (f"ZIP {z}: last spring frost around {f(v[0])} (1 year in 10 after {f(v[1])}); first fall frost around {f(v[2])} (1 year in 10 before {f(v[3])}). "
+            + (f"USDA hardiness zone {v[7]} (coldest winter nights average {v[8]} F). " if v[7] else "")
+            + f"Nearest NOAA station: {v[4]}, about {v[9]} miles away (1991-2020 normals). Planting calendar for 26 vegetables: {page}")
+    return text, {"found": True, "zip": z, "lastSpringFrost50": v[0], "lastSpringFrost10": v[1], "firstFallFrost50": v[2], "firstFallFrost10": v[3],
+                  "hardinessZone": v[7] or None, "zoneTempRangeF": v[8] or None, "station": v[4], "stationMiles": v[9],
+                  "stationPage": f"https://jewellmine.com/garden/{v[5]}/frost/{v[6]}", "plantingCalendar": page}
+
+
 def tools():
     ro = lambda title: {"title": title, "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
     search_props = dict(FILTERS, sort_by={"type": "string", "enum": ["newest", "closing_soonest"], "default": "newest",
@@ -399,6 +422,11 @@ def tools():
          "inputSchema": {"type": "object", "properties": {"company": {"type": "string", "description": "Company name, e.g. Boeing, CVS Health, Anduril."}},
                          "required": ["company"]},
          "annotations": ro("Is a company hiring")},
+        {"name": "frost_dates", "title": "Frost dates and hardiness zone by ZIP code",
+         "description": ("Last spring and first fall frost dates (typical year and 1-in-10 late/early) and the 2023 USDA plant hardiness zone for a "
+                         "US ZIP code, from the nearest NOAA weather station's 1991-2020 climate normals, with a link to a planting calendar for 26 vegetables."),
+         "inputSchema": {"type": "object", "properties": {"zip": {"type": "string", "description": "5-digit US ZIP code, e.g. 37404."}}, "required": ["zip"]},
+         "annotations": ro("Frost dates and hardiness zone by ZIP code")},
         {"name": "job_market_overview", "title": "Job market overview",
          "description": ("This week's totals for jobs on employers' own career sites: open and newly posted jobs, remote share, jobs "
                          "by category, and the employers that posted the most in the last 30 days."),
@@ -407,9 +435,9 @@ def tools():
 
 
 CALLS = {"search_federal_grants": search_federal_grants, "search_federal_opportunities": search_federal_opportunities, "count_federal_opportunities": count_federal_opportunities,
-         "who_is_hiring": who_is_hiring, "employer_hiring": employer_hiring, "job_market_overview": job_market_overview}
-INSTRUCTIONS = ("Free, read-only public data: open U.S. federal contract opportunities from SAM.gov (daily), open federal grants from Grants.gov (daily) and hiring statistics from "
-                "employers' own career sites (weekly). Notice searches return at most 25 notices; hiring numbers are weekly totals by job category.")
+         "who_is_hiring": who_is_hiring, "employer_hiring": employer_hiring, "job_market_overview": job_market_overview, "frost_dates": frost_dates}
+INSTRUCTIONS = ("Free, read-only public data: open U.S. federal contract opportunities from SAM.gov (daily), open federal grants from Grants.gov (daily) hiring statistics from "
+                "employers' own career sites (weekly), and frost dates and hardiness zones by US ZIP code. Notice searches return at most 25 notices; hiring numbers are weekly totals by job category.")
 
 
 def rpc(msg):
