@@ -383,10 +383,10 @@ def frost_dates(a):
                   "stationPage": f"https://jewellmine.com/garden/{v[5]}/frost/{v[6]}", "plantingCalendar": page}
 
 
-FISH_STATES = ["Alberta", "California", "Connecticut", "Georgia", "Idaho", "Kentucky", "Manitoba", "Maryland", "Massachusetts", "Michigan", "Montana", "New Hampshire", "North Dakota",
-               "Nova Scotia", "Ontario", "Oregon", "Pennsylvania", "Texas", "Utah", "Virginia", "Wisconsin"]
+FISH_STATES = ["Alberta", "California", "Connecticut", "Georgia", "Idaho", "Kentucky", "Manitoba", "Maryland", "Massachusetts", "Michigan", "Montana", "New Hampshire", "New York", "North Dakota",
+               "Nova Scotia", "Ontario", "Oregon", "Pennsylvania", "Texas", "Utah", "Virginia", "Washington", "Wisconsin"]
 _ABBR = {"AB": "Alberta", "CA": "California", "CT": "Connecticut", "GA": "Georgia", "ID": "Idaho", "KY": "Kentucky", "MB": "Manitoba", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MT": "Montana",
-         "NH": "New Hampshire", "ND": "North Dakota", "NS": "Nova Scotia", "ON": "Ontario", "OR": "Oregon", "PA": "Pennsylvania", "TX": "Texas", "UT": "Utah", "VA": "Virginia", "WI": "Wisconsin"}
+         "NH": "New Hampshire", "NY": "New York", "ND": "North Dakota", "NS": "Nova Scotia", "ON": "Ontario", "OR": "Oregon", "PA": "Pennsylvania", "TX": "Texas", "UT": "Utah", "VA": "Virginia", "WA": "Washington", "WI": "Wisconsin"}
 
 
 def fish_stocking(a):
