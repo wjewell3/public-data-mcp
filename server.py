@@ -383,9 +383,9 @@ def frost_dates(a):
                   "stationPage": f"https://jewellmine.com/garden/{v[5]}/frost/{v[6]}", "plantingCalendar": page}
 
 
-FISH_STATES = ["California", "Connecticut", "Georgia", "Idaho", "Kentucky", "Maryland", "Massachusetts", "Michigan", "Montana", "New Hampshire", "North Dakota",
+FISH_STATES = ["California", "Connecticut", "Georgia", "Idaho", "Kentucky", "Manitoba", "Maryland", "Massachusetts", "Michigan", "Montana", "New Hampshire", "North Dakota",
                "Ontario", "Oregon", "Pennsylvania", "Texas", "Utah", "Virginia", "Wisconsin"]
-_ABBR = {"CA": "California", "CT": "Connecticut", "GA": "Georgia", "ID": "Idaho", "KY": "Kentucky", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MT": "Montana",
+_ABBR = {"CA": "California", "CT": "Connecticut", "GA": "Georgia", "ID": "Idaho", "KY": "Kentucky", "MB": "Manitoba", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MT": "Montana",
          "NH": "New Hampshire", "ND": "North Dakota", "ON": "Ontario", "OR": "Oregon", "PA": "Pennsylvania", "TX": "Texas", "UT": "Utah", "VA": "Virginia", "WI": "Wisconsin"}
 
 
@@ -459,7 +459,7 @@ def tools():
          "description": ("Hatchery trout and fish stocking from state wildlife agencies' own records, rebuilt daily, for " + ", ".join(FISH_STATES) + ". "
                          "Give a state and optionally a water name or county: returns recent stocking dates, species and counts where published, scheduled "
                          "upcoming stockings where the state publishes them, and a page link for each water."),
-         "inputSchema": {"type": "object", "properties": {"state": {"type": "string", "description": "State (or Ontario) name or two-letter code, e.g. Pennsylvania or PA."},
+         "inputSchema": {"type": "object", "properties": {"state": {"type": "string", "description": "State (or Ontario, Manitoba) name or two-letter code, e.g. Pennsylvania or PA."},
                                                           "water": {"type": "string", "description": "Part of a lake or stream name, e.g. Spring Creek."},
                                                           "county": {"type": "string", "description": "County (or area) name."},
                                                           "limit": {"type": "integer", "minimum": 1, "maximum": 25, "default": 15}}, "required": ["state"]},
