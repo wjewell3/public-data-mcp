@@ -8,10 +8,10 @@ Results are capped: 25 notices per call, without descriptions or contacts (each 
 
 Run locally:  SAM_OPEN_URL=... JOBS_STATS=... python3 server.py 8000   then point an MCP client at http://127.0.0.1:8000/mcp
 On Vercel the same file is the function (class `handler`)."""
-import datetime as dt, gzip, json, os, re, time, urllib.request
+import datetime as dt, gzip, json, math, os, re, time, urllib.request
 from http.server import BaseHTTPRequestHandler
 
-NAME, VERSION = "public-data", "1.7.0"
+NAME, VERSION = "public-data", "1.8.0"
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_NOTICES = 25
 UA = "public-data-mcp/1.0 (+https://jewellmine.com/data)"
@@ -422,6 +422,105 @@ TIDE_STATES = {"AL": "Alabama", "AK": "Alaska", "CA": "California", "CT": "Conne
                "TX": "Texas", "VA": "Virginia", "VI": "U.S. Virgin Islands", "WA": "Washington"}
 
 
+# Sun and moon positions for solunar times: low-precision formulas from SunCalc (BSD-2, Vladimir Agafonkin), as in jewellmine hub/solunar.py
+_SRAD = math.pi / 180
+_SE = _SRAD * 23.4397
+_SJ2000 = dt.datetime(2000, 1, 1, 12, tzinfo=dt.timezone.utc).timestamp()
+
+
+def _days(ts):
+    return (ts - _SJ2000) / 86400.0
+
+
+def _ra(l, b):
+    return math.atan2(math.sin(l) * math.cos(_SE) - math.tan(b) * math.sin(_SE), math.cos(l))
+
+
+def _dec(l, b):
+    return math.asin(math.sin(b) * math.cos(_SE) + math.cos(b) * math.sin(_SE) * math.sin(l))
+
+
+def _sun(d):
+    m = _SRAD * (357.5291 + 0.98560028 * d)
+    c = _SRAD * (1.9148 * math.sin(m) + 0.02 * math.sin(2 * m) + 0.0003 * math.sin(3 * m))
+    l = m + c + _SRAD * 102.9372 + math.pi
+    return _ra(l, 0), _dec(l, 0)
+
+
+def _moon(d):
+    L = _SRAD * (218.316 + 13.176396 * d)
+    M = _SRAD * (134.963 + 13.064993 * d)
+    F = _SRAD * (93.272 + 13.229350 * d)
+    l = L + _SRAD * 6.289 * math.sin(M)
+    b = _SRAD * 5.128 * math.sin(F)
+    return _ra(l, b), _dec(l, b), 385001 - 20905 * math.cos(M)
+
+
+def _alt(ra, dec, d, lat, lon):
+    H = _SRAD * (280.16 + 360.9856235 * d) + _SRAD * lon - ra
+    phi = _SRAD * lat
+    return math.asin(math.sin(phi) * math.sin(dec) + math.cos(phi) * math.cos(dec) * math.cos(H))
+
+
+def _sun_alt(ts, lat, lon):
+    d = _days(ts); ra, dec = _sun(d); return _alt(ra, dec, d, lat, lon)
+
+
+def _moon_alt(ts, lat, lon):
+    d = _days(ts); ra, dec, _ = _moon(d); return _alt(ra, dec, d, lat, lon)
+
+
+def _moon_phase(ts):
+    """(phase 0..1 where 0 new, 0.5 full; illuminated fraction 0..1)"""
+    d = _days(ts)
+    sra, sdec = _sun(d)
+    mra, mdec, mdist = _moon(d)
+    sdist = 149598000
+    phi = math.acos(max(-1, min(1, math.sin(sdec) * math.sin(mdec) + math.cos(sdec) * math.cos(mdec) * math.cos(sra - mra))))
+    inc = math.atan2(sdist * math.sin(phi), mdist - sdist * math.cos(phi))
+    ang = math.atan2(math.cos(sdec) * math.sin(sra - mra), math.sin(sdec) * math.cos(mdec) - math.cos(sdec) * math.sin(mdec) * math.cos(sra - mra))
+    return 0.5 + 0.5 * inc * (-1 if ang < 0 else 1) / math.pi, (1 + math.cos(inc)) / 2
+
+
+def _phase_name(p, f):
+    """Name from phase p (0 new, 0.5 full) and lit fraction f; quarters only within ~6% of half lit."""
+    if f < 0.03:
+        return "New moon"
+    if f > 0.97:
+        return "Full moon"
+    waxing = p < 0.5
+    if abs(f - 0.5) < 0.06:
+        return "First quarter" if waxing else "Last quarter"
+    return ("Waxing " if waxing else "Waning ") + ("crescent" if f < 0.5 else "gibbous")
+
+
+def _solunar_day(lat, lon, date, off):
+    t0 = dt.datetime(date.year, date.month, date.day, tzinfo=dt.timezone.utc).timestamp() - off * 3600
+    step = 300
+    sa = [_sun_alt(t0 + i * step, lat, lon) for i in range(289)]
+    ma = [_moon_alt(t0 + i * step, lat, lon) for i in range(289)]
+
+    def cross(a, h0):
+        up = dn = None
+        for i in range(288):
+            x, y = a[i] - h0, a[i + 1] - h0
+            if x < 0 <= y and up is None:
+                up = (i + (-x) / (y - x)) * 5
+            elif x >= 0 > y and dn is None:
+                dn = (i + x / (x - y)) * 5
+        return up, dn
+
+    sr, ss = cross(sa, -0.833 * _SRAD)
+    mr, ms = cross(ma, 0.133 * _SRAD)
+    hi = max(range(1, 288), key=lambda i: ma[i])
+    lo = min(range(1, 288), key=lambda i: ma[i])
+    major = sorted(i * 5 for i in (hi, lo) if ma[i - 1] <= ma[i] >= ma[i + 1] or ma[i - 1] >= ma[i] <= ma[i + 1])
+    p, f = _moon_phase(t0 + 43200)
+    return {"sunrise": sr, "sunset": ss, "moonrise": mr, "moonset": ms, "major": major, "minor": sorted(x for x in (mr, ms) if x is not None),
+            "phase": _phase_name(p, f), "illum": f, "p": p}
+
+
+
 def tide_times(a):
     """High and low tide predictions (NOAA CO-OPS) for stations matching a place name in a coastal state, next 1 to 7 days."""
     st = str(a.get("state") or "").strip()
@@ -447,7 +546,22 @@ def tide_times(a):
         for dd in dates:
             ev = [x for x in s["hl"] if x[0][:10] == dd]
             lines.append(f"  {dd}: " + ", ".join(f"{'high' if x[2] == 'H' else 'low'} {t12(x[0])} ({0.0 if abs(x[1]) < 0.05 else x[1]:.1f} ft)" for x in ev))
-        out.append(f"- {s['name']} (NOAA {s['id']}):\n" + "\n".join(lines) + f"\n  30-day table: {s['url']}")
+        sol = ""
+        if a.get("fishing_times") and "tz" in s:
+            def _hm(m):
+                m = int(round(m)) % 1440; return f"{((m // 60) % 12) or 12}:{m % 60:02d} {'AM' if m < 720 else 'PM'}"
+            sl = []
+            for dd in dates:
+                dd_ = dt.date.fromisoformat(dd)
+                m2 = dt.date(dd_.year, 3, 8); m2 += dt.timedelta(days=(6 - m2.weekday()) % 7)
+                n1 = dt.date(dd_.year, 11, 1); n1 += dt.timedelta(days=(6 - n1.weekday()) % 7)
+                r = _solunar_day(s["lat"], s["lng"], dd_, s["tz"] + (1 if s.get("dst") and m2 <= dd_ < n1 else 0))
+                sl.append(f"  {dd} solunar: major " + (", ".join(f"{_hm(m - 60)}-{_hm(m + 60)}" for m in r["major"]) or "none") + "; minor "
+                          + (", ".join(f"{_hm(m - 30)}-{_hm(m + 30)}" for m in r["minor"]) or "none")
+                          + (f"; sunrise {_hm(r['sunrise'])}" if r["sunrise"] is not None else "") + (f", sunset {_hm(r['sunset'])}" if r["sunset"] is not None else "")
+                          + f"; {r['phase'].lower()} ({r['illum'] * 100:.0f}% lit)")
+            sol = "\n" + "\n".join(sl)
+        out.append(f"- {s['name']} (NOAA {s['id']}):\n" + "\n".join(lines) + sol + f"\n  30-day table: {s['url']}")
         data.append({"name": s["name"], "id": s["id"], "url": s["url"], "tides": [x for x in s["hl"] if x[0][:10] in dates]})
     text = f"{st} tide predictions ({d['units']}; from {d['source']}, as of {d['asOf']}):\n" + "\n".join(out) + "\nPredictions only: wind and storms change real water levels. Not for navigation."
     return text, {"state": st, "asOf": d["asOf"], "stations": data}
@@ -612,11 +726,12 @@ def tools():
          "annotations": {"title": "Buoy water temperature and waves now", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True}},
         {"name": "tide_times", "title": "High and low tide times",
          "description": ("Predicted high and low tide times and heights (feet above MLLW, station local time) for NOAA tide stations in US coastal states and territories, "
-                         "for the next 1 to 7 days, with a link to a 30-day tide table. Give a state and part of the place or station name."),
+                         "for the next 1 to 7 days, with a link to a 30-day tide table; optionally solunar fishing times. Give a state and part of the place or station name."),
          "inputSchema": {"type": "object", "properties": {"state": {"type": "string", "description": "Coastal state or territory name or two-letter code, e.g. South Carolina or SC."},
                                                           "place": {"type": "string", "description": "Part of the station or place name, e.g. Folly Beach or Charleston."},
                                                           "days": {"type": "integer", "minimum": 1, "maximum": 7, "default": 2},
-                                                          "limit": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5}}, "required": ["state"]},
+                                                          "limit": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5},
+                                                          "fishing_times": {"type": "boolean", "default": False, "description": "Also give solunar fishing periods (major: moon overhead or underfoot; minor: moonrise and moonset), sunrise, sunset and moon phase for each day, station local time."}}, "required": ["state"]},
          "annotations": ro("High and low tide times")},
         {"name": "frost_dates", "title": "Frost dates and hardiness zone by ZIP code",
          "description": ("Last spring and first fall frost dates (typical year and 1-in-10 late/early) and the 2023 USDA plant hardiness zone for a "
