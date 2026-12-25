@@ -11,7 +11,7 @@ On Vercel the same file is the function (class `handler`)."""
 import datetime as dt, gzip, json, os, re, time, urllib.request
 from http.server import BaseHTTPRequestHandler
 
-NAME, VERSION = "public-data", "1.4.0"
+NAME, VERSION = "public-data", "1.4.1"
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_NOTICES = 25
 UA = "public-data-mcp/1.0 (+https://jewellmine.com/data)"
@@ -383,9 +383,9 @@ def frost_dates(a):
                   "stationPage": f"https://jewellmine.com/garden/{v[5]}/frost/{v[6]}", "plantingCalendar": page}
 
 
-FISH_STATES = ["California", "Connecticut", "Idaho", "Kentucky", "Maryland", "Massachusetts", "Michigan", "Montana", "New Hampshire", "North Dakota",
+FISH_STATES = ["California", "Connecticut", "Georgia", "Idaho", "Kentucky", "Maryland", "Massachusetts", "Michigan", "Montana", "New Hampshire", "North Dakota",
                "Oregon", "Pennsylvania", "Texas", "Utah", "Virginia", "Wisconsin"]
-_ABBR = {"CA": "California", "CT": "Connecticut", "ID": "Idaho", "KY": "Kentucky", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MT": "Montana",
+_ABBR = {"CA": "California", "CT": "Connecticut", "GA": "Georgia", "ID": "Idaho", "KY": "Kentucky", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MT": "Montana",
          "NH": "New Hampshire", "ND": "North Dakota", "OR": "Oregon", "PA": "Pennsylvania", "TX": "Texas", "UT": "Utah", "VA": "Virginia", "WI": "Wisconsin"}
 
 
