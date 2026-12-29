@@ -318,6 +318,13 @@ def search_remote_jobs(a):
         if not re.fullmatch(r"[A-Z]{2}", st):
             raise ValueError("state must be a two-letter US state code, for example TN.")
         q["state"] = st
+    co = str(a.get("country") or "").strip().upper()
+    if co and co not in ("US", "USA"):
+        if not re.fullmatch(r"[A-Z]{2}|ALL", co):
+            raise ValueError("country must be a two-letter country code, for example DE, or ALL for every country.")
+        if st:
+            raise ValueError("Give a US state or another country, not both.")
+        q["country"] = co
     ty = str(a.get("type") or "").strip().lower()
     if ty:
         if ty not in REMOTE_TYPES:
@@ -333,7 +340,7 @@ def search_remote_jobs(a):
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=20) as r:
         d = json.loads(r.read())
     lines = [f"- {j['title']} at {j['company']}. {j['where']}. {j['pay'] or 'Pay not stated'}. Posted {j['posted']}. {j['link']}" for j in d["jobs"]]
-    text = (f"{d['total']:,} remote US jobs match (employers' own career pages, last checked {d['checked']}). Hybrid jobs, field work, staffing agencies and paid-survey ads are left out.\n\n"
+    text = (f"{d['total']:,} remote jobs {'open to people in ' + co if co not in ('', 'US', 'USA', 'ALL') else 'in any country' if co == 'ALL' else 'in the US'} match (employers' own career pages, last checked {d['checked']}). Hybrid jobs, field work, staffing agencies and paid-survey ads are left out.\n\n"
             + ("\n".join(lines) or "No matches. Try fewer words or remove the pay filter: many employers do not state pay.") + f"\n\nSee all, and turn on free alerts: {d['page']}")
     return text, d
 
@@ -728,19 +735,20 @@ def tools():
          "inputSchema": {"type": "object", "properties": {"category": dict({"type": "string", "description": "Job category, e.g. Healthcare, Software, Data & Analytics."}, **cat_enum)},
                          "required": ["category"]},
          "annotations": ro("Who is hiring in a job category")},
-        {"name": "search_remote_jobs", "title": "Search remote US jobs",
-         "description": ("Remote US jobs read straight from employers' own career pages, twice a day. Each posting is checked for state limits, office "
-                         "days and field work, so results say which states can apply. Filter by words, US state, type of work, pay, date and experience. "
+        {"name": "search_remote_jobs", "title": "Search remote jobs",
+         "description": ("Remote jobs read straight from employers' own career pages, several times a day. Each posting is checked for location limits, office "
+                         "days and field work, so results say who can apply. US jobs unless you give another country. Filter by words, country, US state, type of work, pay, date and experience. "
                          "Returns 20 jobs a page with title, company, where you can live, stated pay, date and a link to the employer's page."),
          "inputSchema": {"type": "object", "properties": {
              "query": {"type": "string", "description": "Job title, skill or company, e.g. communications manager."},
              "state": {"type": "string", "description": "Two-letter state the person lives in, e.g. TN. Leaves out jobs that do not hire there."},
+             "country": {"type": "string", "description": "Two-letter code of the country the person lives in, e.g. DE, GB or CA. Leave out for the US; ALL for every country."},
              "type": {"type": "string", "enum": REMOTE_TYPES, "description": "Type of work."},
              "min_pay": {"type": "integer", "minimum": 0, "description": "Lowest acceptable yearly pay in dollars. Leaves out jobs that do not state pay."},
              "posted_within_days": {"type": "integer", "minimum": 1, "description": "Only jobs posted in the last N days."},
              "my_years_of_experience": {"type": "integer", "minimum": 1, "maximum": 20, "description": "Leaves out jobs asking for more years than this."},
              "page": {"type": "integer", "minimum": 1, "default": 1}}},
-         "annotations": ro("Search remote US jobs")},
+         "annotations": ro("Search remote jobs")},
         {"name": "employer_hiring", "title": "Is a company hiring",
          "description": ("This week's open jobs at one employer (about 1,800 employers with at least 75 open jobs on their own careers sites): "
                          "open and new jobs, remote share, jobs by field and US state, recent titles, published pay and the careers-site link."),
@@ -793,7 +801,7 @@ def tools():
 
 CALLS = {"search_federal_grants": search_federal_grants, "search_federal_opportunities": search_federal_opportunities, "count_federal_opportunities": count_federal_opportunities,
          "who_is_hiring": who_is_hiring, "search_remote_jobs": search_remote_jobs, "employer_hiring": employer_hiring, "job_market_overview": job_market_overview, "frost_dates": frost_dates, "fish_stocking": fish_stocking, "tide_times": tide_times, "river_level": river_level, "buoy_conditions": buoy_conditions}
-INSTRUCTIONS = ("Free, read-only public data: open U.S. federal contract opportunities from SAM.gov (daily), open federal grants from Grants.gov (daily) remote US jobs (twice a day) and hiring statistics from "
+INSTRUCTIONS = ("Free, read-only public data: open U.S. federal contract opportunities from SAM.gov (daily), open federal grants from Grants.gov (daily), remote jobs (several times a day) and hiring statistics from "
                 "employers' own career sites (weekly), frost dates and hardiness zones by US ZIP code, and fish stocking by state and lake. Notice searches return at most 25 notices; hiring numbers are weekly totals by job category.")
 
 

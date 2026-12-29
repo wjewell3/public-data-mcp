@@ -9,7 +9,7 @@ A free, read-only [MCP](https://modelcontextprotocol.io) server that lets Claude
 - **River levels**: live level and flood category for NOAA river gauges, with flood stages and record crests.
 - **Buoys**: live water temperature and waves at NOAA buoys and coastal stations, with monthly averages.
 - **Frost dates and hardiness zones** for any US ZIP code: last spring and first fall frost from the nearest NOAA weather station (1991-2020 normals) and the 2023 USDA plant hardiness zone.
-- **Remote US jobs** from employers' own career pages, read twice a day and checked for state limits, office days and field work, so you see which states can apply. Same data as [jewellmine.com/remote-jobs](https://jewellmine.com/remote-jobs).
+- **Remote jobs** from employers' own career pages, read several times a day and checked for location limits, office days and field work, so you see who can apply. US by default, or any country. Same data as [jewellmine.com/remote-jobs](https://jewellmine.com/remote-jobs).
 - **Who is hiring**, counted weekly from about 1.6 million jobs on employers' own career sites (Workday, Greenhouse, Lever, Ashby and 9 more hiring systems).
 
 No sign-in and no API key. Endpoint (Streamable HTTP):
@@ -44,7 +44,7 @@ Then ask in plain words:
 | `search_federal_opportunities` | Up to 25 open SAM.gov notices matching title keywords (`roof*` = starts with), NAICS codes or prefixes, place-of-performance state (code or name), set-aside, notice type, posted date and deadline: title, agency, NAICS, set-aside, place, posted date, response deadline and SAM.gov link. |
 | `count_federal_opportunities` | How many open notices match, by notice type, state, industry, set-aside and agency, and how many close within 7 days. |
 | `search_federal_grants` | Up to 25 open or forecast Grants.gov grants matching who can apply, funding category, agency, title or summary keywords, due date and award size: number, agency, award range, due date and a page with full eligibility and funding. |
-| `search_remote_jobs` | Remote US jobs by words, state you live in, type of work, pay, date and experience: title, company, where you can live, stated pay and a link to the employer's page. 20 a page. |
+| `search_remote_jobs` | Remote jobs by words, country or US state you live in, type of work, pay, date and experience: title, company, where you can live, stated pay and a link to the employer's page. 20 a page. |
 | `who_is_hiring` | For one of 33 job categories: this week's open and new jobs, the employers with the most open jobs, the employers posting fastest, top U.S. states and levels. Staffing agencies are left out. |
 | `employer_hiring` | For one company (about 1,800 employers with 75+ open jobs on their own careers sites): this week's open and new jobs, remote share, jobs by field and US state, recent titles, published pay and the careers-site link. |
 | `fish_stocking` | For one of 19 states (CA, CT, GA, ID, KY, MD, MA, MI, MT, NH, NY, ND, OR, PA, TX, UT, VA, WA, WI) or Ontario, Manitoba, Alberta and Nova Scotia, Canada and optionally a lake/stream name or county: recent hatchery stocking dates, species and counts where published, scheduled stockings where the state posts them, and a page per water. From the state wildlife agencies' own records, rebuilt daily. |
