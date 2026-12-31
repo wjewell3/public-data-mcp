@@ -1,5 +1,7 @@
 # Federal bids, grants and hiring data: a free MCP server
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-wjewell3-public-data-mcp-076b2729/badge.svg)](https://www.tensorblock.co/mcp/servers/github-wjewell3-public-data-mcp-076b2729)
+
 A free, read-only [MCP](https://modelcontextprotocol.io) server that lets Claude, Cursor or any MCP client answer questions about:
 
 - **Open U.S. federal contract opportunities** from SAM.gov: solicitations, RFQs, sources sought and presolicitations still accepting responses, refreshed daily.
